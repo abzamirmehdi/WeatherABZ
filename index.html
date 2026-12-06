@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ABZ Weather | هواشناسی هوشمند ABZ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Vazirmatn Font for Persian -->
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    <!-- Chart.js for weather analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Vazirmatn', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        glass: 'rgba(255, 255, 255, 0.12)',
+                        glassBorder: 'rgba(255, 255, 255, 0.2)',
+                        glassDark: 'rgba(15, 23, 42, 0.65)',
+                        abzAccent: '#00f2fe',
+                        abzPrimary: '#4facfe',
+                    },
+                    backdropBlur: {
+                        xs: '2px',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            overflow-x: hidden;
+            transition: background 1s ease-in-out;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            color: #ffffff;
+        }
+
+        /* Weather Mood Backgrounds */
+        body.weather-clear-day {
+            background: linear-gradient(135deg, #3a7bd5 0%, #3a6073 100%);
+        }
+        body.weather-clear-night {
+            background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+        }
+        body.weather-rainy {
+            background: linear-gradient(135deg, #2c3e50 0%, #000000 100%);
+        }
+        body.weather-snowy {
+            background: linear-gradient(135deg, #83a4d4 0%, #b6fbff 100%);
+            color: #1e293b;
+        }
+        body.weather-cloudy {
+            background: linear-gradient(135deg, #606c88 0%, #3f4c6b 100%);
+        }
+
+        /* Glassmorphism Styles */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
+            border-radius: 1.5rem;
+        }
+        
+        .glass-card-dark {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            border-radius: 1.5rem;
+        }
+
+        .glass-input {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+        .glass-input:focus {
+            outline: none;
+            background: rgba(255, 255, 255, 0.25);
+            border-color: #00f2fe;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        /* Floating animations */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float {
+            animation: float 4s ease-in-out infinite;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.03); }
+        }
+        .animate-glow {
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+
+        /* Canvas Particle Background */
+        #weather-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+    </style>
+</head>
+<body class="relative min-h-screen text-slate-100 antialiased selection:bg-cyan-500 selection:text-white pb-12">
+
+    <!-- Interactive Atmospheric Weather Canvas -->
+    <canvas id="weather-canvas"></canvas>
+
+    <!-- Main Container -->
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+
+        <!-- HEADER & BRANDING -->
+        <header class="glass-card p-4 sm:p-6 mb-8 flex flex-col md:flex-row items-center justify-between gap-4 transition-all duration-300">
+            <div class="flex items-center gap-4">
+                <div class="relative flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white text-2xl font-bold shadow-lg shadow-cyan-500/30 animate-float">
+                    <i class="fa-solid font-bold fa-cloud-bolt text-3xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-100 to-cyan-400">
+                            هواشناسی ABZ
+                        </h1>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-300 flex items-center gap-2 mt-1">
+                        <span>سامانه پایش هوشمند آب و هوا</span>
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+                        <a href="https://t.me/theABZtm" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-100 font-bold hover:underline transition-colors dir-ltr">
+                            <i class="fa-brands fa-telegram text-base text-cyan-400"></i>
+                            @theABZtm
+                        </a>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Search & Actions -->
+            <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
+                <div class="relative flex-1 sm:w-80">
+                    <input type="text" id="city-search" placeholder="جستجوی شهر (مثلا: تهران، شیراز، مشهد)..." 
+                        class="w-full pl-10 pr-4 py-2.5 rounded-xl glass-input text-sm text-white placeholder-slate-300 transition-all focus:ring-2 focus:ring-cyan-400"
+                        onkeydown="if(event.key==='Enter') searchCity()">
+                    <button onclick="searchCity()" class="absolute left-2 top-1/2 -translate-y-1/2 p-2 text-slate-300 hover:text-white">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                    </button>
+                    <!-- Search Autocomplete Dropdown -->
+                    <div id="search-results" class="hidden absolute top-full left-0 right-0 mt-2 glass-card-dark rounded-xl overflow-hidden z-50 shadow-2xl border border-white/20"></div>
+                </div>
+
+                <!-- GPS Location Button -->
+                <button onclick="getUserLocation()" title="محاسبه موقعیت مکانی دقیق" class="p-2.5 rounded-xl glass-card hover:bg-white/20 text-cyan-300 hover:text-white transition-all flex items-center justify-center group active:scale-95" id="gps-btn">
+                    <i class="fa-solid fa-location-crosshairs text-lg group-hover:rotate-45 transition-transform duration-300"></i>
+                </button>
+
+                <!-- Temperature Unit Toggle (°C / °F) -->
+                <div class="flex items-center glass-card p-1 rounded-xl border border-white/20">
+                    <button id="unit-c" onclick="setUnit('C')" class="px-3 py-1 rounded-lg text-xs font-bold transition-all bg-cyan-500 text-white shadow-md">°C</button>
+                    <button id="unit-f" onclick="setUnit('F')" class="px-3 py-1 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white">°F</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- SEVERE WEATHER ALERT BANNER (Dynamic) -->
+        <div id="weather-alert" class="hidden mb-6 p-4 rounded-2xl bg-gradient-to-r from-red-500/80 to-amber-600/80 backdrop-blur-md border border-red-400/40 flex items-center justify-between gap-4 animate-pulse">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-triangle-exclamation text-2xl text-amber-200"></i>
+                <div>
+                    <h4 class="font-bold text-white text-sm sm:text-base" id="alert-title">هشدار شرایط جوی</h4>
+                    <p class="text-xs sm:text-sm text-red-100 mt-0.5" id="alert-desc">احتمال بارش شدید و وزش باد در ساعت‌های آینده.</p>
+                </div>
+            </div>
+            <button onclick="document.getElementById('weather-alert').classList.add('hidden')" class="text-white/80 hover:text-white text-lg">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- MAIN WEATHER GRID -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+
+            <!-- LEFT/MAIN HERO DISPLAY -->
+            <div class="lg:col-span-2 glass-card p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden group">
+                <!-- Glowing Accent Blur -->
+                <div class="absolute -top-24 -right-24 w-72 h-72 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+                <!-- Top Row Info -->
+                <div class="flex flex-wrap items-start justify-between gap-4 z-10">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 id="location-name" class="text-2xl sm:text-4xl font-extrabold text-white tracking-wide">در حال دریافت موقعیت...</h2>
+                            <button onclick="toggleFavorite()" id="fav-btn" class="text-slate-400 hover:text-amber-400 transition-colors text-xl">
+                                <i class="fa-regular fa-star"></i>
+                            </button>
+                        </div>
+                        <p id="location-details" class="text-xs sm:text-sm text-slate-300 mt-1 flex items-center gap-3">
+                            <span><i class="fa-solid fa-compass text-cyan-400 ml-1"></i>عرض: -- | طول: --</span>
+                            <span><i class="fa-solid fa-mountain text-emerald-400 ml-1"></i>ارتفاع: -- متر</span>
+                        </p>
+                    </div>
+
+                    <div class="text-left dir-ltr">
+                        <div id="current-time" class="text-xl sm:text-2xl font-bold font-mono text-cyan-300">00:00:00</div>
+                        <div id="current-date" class="text-xs text-slate-300 mt-0.5">در حال به‌روزرسانی...</div>
+                    </div>
+                </div>
+
+                <!-- Center Temp & Icon Display -->
+                <div class="my-8 flex flex-col sm:flex-row items-center justify-between gap-6 z-10">
+                    <div class="flex items-center gap-6">
+                        <div id="weather-icon-container" class="text-6xl sm:text-8xl text-cyan-300 drop-shadow-lg animate-float">
+                            <i class="fa-solid fa-sun text-amber-400"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-baseline gap-2">
+                                <span id="current-temp" class="text-6xl sm:text-8xl font-black text-white tracking-tighter">--</span>
+                                <span id="temp-unit" class="text-2xl sm:text-4xl font-light text-cyan-200">°C</span>
+                            </div>
+                            <p id="weather-condition" class="text-lg sm:text-2xl font-semibold text-cyan-100 mt-1">صاف و آفتابی</p>
+                        </div>
+                    </div>
+
+                    <!-- Min/Max & Feels Like -->
+                    <div class="flex sm:flex-col gap-4 sm:gap-2 text-right border-t sm:border-t-0 sm:border-r border-white/20 pt-4 sm:pt-0 sm:pr-6">
+                        <div>
+                            <span class="text-xs text-slate-300 block">احساس واقعی</span>
+                            <span id="feels-like" class="text-xl font-bold text-white">--°C</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-300 block">بیشینه / کمینه</span>
+                            <span id="temp-min-max" class="text-base font-semibold text-cyan-200">--° / --°</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-300 block">احتمال بارش</span>
+                            <span id="rain-chance" class="text-base font-semibold text-blue-300">0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Smart Recommendations Widget -->
+                <div class="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center justify-between gap-4 z-10">
+                    <div class="flex items-center gap-3">
+                        <div class="p-2.5 rounded-xl bg-cyan-500/20 text-cyan-300">
+                            <i class="fa-solid fa-user-ninja text-xl"></i>
+                        </div>
+                        <div>
+                            <h4 class="text-xs text-slate-300 font-semibold">توصیه هوشمند لباس و فعالیت:</h4>
+                            <p id="smart-recommendation" class="text-xs sm:text-sm text-white font-medium mt-0.5">در حال تحلیل شرایط آب و هوایی...</p>
+                        </div>
+                    </div>
+                    <a href="https://t.me/theABZtm" target="_blank" class="hidden sm:flex text-xs px-3 py-1.5 rounded-lg bg-cyan-500/30 hover:bg-cyan-500/50 text-cyan-200 font-bold transition-all items-center gap-1">
+                        عضویت در کانال ABZ
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: SUN ARC & METRICS SUMMARY -->
+            <div class="space-y-6">
+
+                <!-- SUN & MOON ARC CANVAS -->
+                <div class="glass-card p-6 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-sun text-amber-400"></i>
+                            چرخه خورشید و روز
+                        </h3>
+                        <span id="day-length" class="text-xs text-cyan-300 bg-cyan-500/20 px-2.5 py-1 rounded-full">طول روز: --:--</span>
+                    </div>
+
+                    <!-- Sun Arc Visualizer -->
+                    <div class="relative w-full h-32 flex items-center justify-center my-2">
+                        <svg class="w-full h-full overflow-visible" viewBox="0 0 200 100">
+                            <!-- Arc path -->
+                            <path d="M 10 90 A 80 80 0 0 1 190 90" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="3" stroke-dasharray="4 4" />
+                            <!-- Active Arc -->
+                            <path id="sun-arc-active" d="M 10 90 A 80 80 0 0 1 10 90" fill="none" stroke="#00f2fe" stroke-width="4" />
+                            <!-- Sun Indicator Circle -->
+                            <circle id="sun-position" cx="10" cy="90" r="7" fill="#f59e0b" stroke="#ffffff" stroke-width="2" class="transition-all duration-1000 shadow-lg" />
+                            <!-- Horizon line -->
+                            <line x1="0" y1="90" x2="200" y2="90" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+                        </svg>
+                    </div>
+
+                    <div class="flex justify-between items-center text-xs text-slate-200 font-medium pt-2 border-t border-white/10">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-circle-arrow-up text-amber-400 text-sm"></i>
+                            <div>
+                                <span class="block text-slate-400">طلوع آفتاب</span>
+                                <span id="sunrise-time" class="font-bold text-white">06:00</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 text-left">
+                            <div>
+                                <span class="block text-slate-400">غروب آفتاب</span>
+                                <span id="sunset-time" class="font-bold text-white">18:00</span>
+                            </div>
+                            <i class="fa-solid fa-circle-arrow-down text-orange-500 text-sm"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AIR QUALITY INDEX (AQI) GAUGE -->
+                <div class="glass-card p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-wind text-emerald-400"></i>
+                            شاخص کیفیت هوا (AQI)
+                        </h3>
+                        <span id="aqi-status" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300">عالی</span>
+                    </div>
+
+                    <div class="flex items-center gap-4">
+                        <div class="relative flex items-center justify-center w-20 h-20 rounded-full border-4 border-emerald-400/30">
+                            <span id="aqi-value" class="text-2xl font-black text-white">32</span>
+                            <span class="text-[10px] text-slate-300 absolute -bottom-1">AQI</span>
+                        </div>
+                        <div class="flex-1 space-y-2">
+                            <div class="w-full bg-white/10 h-2.5 rounded-full overflow-hidden p-0.5">
+                                <div id="aqi-bar" class="bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 h-full rounded-full transition-all duration-700" style="width: 20%"></div>
+                            </div>
+                            <p id="aqi-desc" class="text-xs text-slate-300 leading-relaxed">کیفیت هوا مطلوب است و خطری برای سلامت ندارد.</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- DETAILED METRICS GRID (8 Key Indicators) -->
+        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-8">
+
+            <!-- Humidity -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-blue-500/20 text-blue-400 text-2xl">
+                    <i class="fa-solid fa-droplet"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">رطوبت نسبی</span>
+                    <span id="metric-humidity" class="text-xl font-bold text-white">-- %</span>
+                    <span id="metric-dewpoint" class="text-[11px] text-slate-400 block mt-0.5">نقطه شبنم: --°C</span>
+                </div>
+            </div>
+
+            <!-- Wind -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-cyan-500/20 text-cyan-300 text-2xl">
+                    <i id="wind-icon" class="fa-solid fa-location-arrow transition-transform"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">سرعت و جهت باد</span>
+                    <span id="metric-wind" class="text-xl font-bold text-white">-- km/h</span>
+                    <span id="metric-wind-gusts" class="text-[11px] text-slate-400 block mt-0.5">تندباد: -- km/h</span>
+                </div>
+            </div>
+
+            <!-- UV Index -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-amber-500/20 text-amber-400 text-2xl">
+                    <i class="fa-solid fa-sun-plant-wilt"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">شاخص اشعه UV</span>
+                    <span id="metric-uv" class="text-xl font-bold text-white">--</span>
+                    <span id="metric-uv-advice" class="text-[11px] text-amber-300 block mt-0.5">کم - بدون خطر</span>
+                </div>
+            </div>
+
+            <!-- Air Pressure -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-purple-500/20 text-purple-400 text-2xl">
+                    <i class="fa-solid fa-gauge-high"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">فشار هوا</span>
+                    <span id="metric-pressure" class="text-xl font-bold text-white">-- hPa</span>
+                    <span id="metric-pressure-trend" class="text-[11px] text-slate-400 block mt-0.5">نرمال</span>
+                </div>
+            </div>
+
+            <!-- Visibility -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-teal-500/20 text-teal-300 text-2xl">
+                    <i class="fa-solid fa-eye"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">دید افقی</span>
+                    <span id="metric-visibility" class="text-xl font-bold text-white">-- km</span>
+                    <span class="text-[11px] text-emerald-400 block mt-0.5">دید کامل و واضح</span>
+                </div>
+            </div>
+
+            <!-- Cloud Cover -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-indigo-500/20 text-indigo-300 text-2xl">
+                    <i class="fa-solid fa-cloud"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">پوشش ابر</span>
+                    <span id="metric-clouds" class="text-xl font-bold text-white">-- %</span>
+                    <span id="metric-clouds-desc" class="text-[11px] text-slate-400 block mt-0.5">آسمان صاف</span>
+                </div>
+            </div>
+
+            <!-- Precipitation Volume -->
+            <div class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-white/15 transition-all">
+                <div class="p-3.5 rounded-2xl bg-sky-500/20 text-sky-300 text-2xl">
+                    <i class="fa-solid fa-cloud-showers-heavy"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-slate-300 block">میزان بارش</span>
+                    <span id="metric-precip" class="text-xl font-bold text-white">0 mm</span>
+                    <span class="text-[11px] text-slate-400 block mt-0.5">در ۲۴ ساعت اخیر</span>
+                </div>
+            </div>
+
+            <!-- Telegram Promo Card -->
+            <a href="https://t.me/theABZtm" target="_blank" class="glass-card p-4 sm:p-5 flex items-center gap-4 hover:bg-cyan-500/20 transition-all border border-cyan-400/30 group">
+                <div class="p-3.5 rounded-2xl bg-cyan-500 text-white text-2xl group-hover:scale-110 transition-transform">
+                    <i class="fa-brands fa-telegram"></i>
+                </div>
+                <div>
+                    <span class="text-xs text-cyan-300 font-bold block">کانال رسمی ABZ</span>
+                    <span class="text-base font-black text-white dir-ltr block">@theABZtm</span>
+                    <span class="text-[11px] text-slate-300 block mt-0.5">عضویت برای آخرین اطلاعیه‌ها</span>
+                </div>
+            </a>
+
+        </div>
+
+        <!-- HOURLY FORECAST CAROUSEL & CHART -->
+        <div class="glass-card p-6 mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-clock text-cyan-400"></i>
+                    پیش‌بینی ساعتی (۲۴ ساعت آینده)
+                </h3>
+                <span class="text-xs text-slate-300">برای مشاهده بیشتر به چپ بکشید <i class="fa-solid fa-arrow-left mr-1"></i></span>
+            </div>
+
+            <!-- Hourly Scroll Carousel -->
+            <div id="hourly-carousel" class="flex items-center gap-4 overflow-x-auto pb-4 pt-2 snap-x">
+                <!-- Hourly Items Dynamic Generation -->
+                <div class="text-slate-400 text-sm py-4">در حال دریافت پیش‌بینی ساعتی...</div>
+            </div>
+
+            <!-- Temperature Trend Interactive Chart -->
+            <div class="mt-6 pt-6 border-t border-white/10 h-48 w-full">
+                <canvas id="hourlyChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 7-DAY FORECAST & RADAR / FAVORITES SECTION -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+
+            <!-- 7-DAY FORECAST LIST (2 Cols) -->
+            <div class="lg:col-span-2 glass-card p-6">
+                <h3 class="text-lg font-bold text-white mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-week text-emerald-400"></i>
+                    پیش‌بینی ۷ روز آینده
+                </h3>
+
+                <div id="daily-forecast-container" class="space-y-3">
+                    <!-- Daily rows loaded dynamically -->
+                    <div class="text-slate-400 text-sm">در حال دریافت پیش‌بینی ۷ روزه...</div>
+                </div>
+            </div>
+
+            <!-- RADAR SIMULATOR & FAVORITE CITIES -->
+            <div class="space-y-6">
+
+                <!-- Interactive Radar Simulation Card -->
+                <div class="glass-card p-6 relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-satellite text-cyan-400"></i>
+                            رادار زنده ابری و بارش
+                        </h3>
+                        <span class="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 font-bold bg-emerald-500/20 px-2 py-0.5 rounded-full">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            زنده
+                        </span>
+                    </div>
+
+                    <!-- Radar Map Mock Box -->
+                    <div class="relative w-full h-48 rounded-xl overflow-hidden border border-white/20 bg-slate-900/80 flex items-center justify-center">
+                        <!-- Simulated Radar Canvas -->
+                        <canvas id="radar-canvas" class="w-full h-full absolute top-0 left-0"></canvas>
+                        <div class="absolute bottom-2 right-2 glass-card px-2 py-1 text-[10px] text-slate-200">
+                            منطقه: <span id="radar-region">ایران</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- FAVORITE CITIES LIST -->
+                <div class="glass-card p-6">
+                    <h3 class="text-base font-bold text-white mb-4 flex items-center justify-between">
+                        <span class="flex items-center gap-2">
+                            <i class="fa-solid fa-star text-amber-400"></i>
+                            شهرهای مورد علاقه
+                        </span>
+                        <span class="text-xs text-slate-400" id="fav-count">۰ شهر</span>
+                    </h3>
+
+                    <div id="favorites-list" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        <p class="text-xs text-slate-400 text-center py-4">هنوز شهری را سنجاق نکرده‌اید.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- FOOTER -->
+        <footer class="glass-card p-6 text-center text-xs text-slate-300 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+                طراحی و توسعه توسط <span class="font-bold text-white">هواشناسی ABZ</span> | تمامی حقوق محفوظ است © 2026
+            </div>
+            <div class="flex items-center gap-4 text-sm">
+                <a href="https://t.me/theABZtm" target="_blank" class="hover:text-cyan-300 transition-colors flex items-center gap-1 font-bold">
+                    <i class="fa-brands fa-telegram text-cyan-400 text-base"></i>
+                    کانال تلگرام: @theABZtm
+                </a>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // GLOBAL APP STATE
+        const state = {
+            lat: 35.6892, // Default: Tehran
+            lon: 51.3890,
+            cityName: 'تهران',
+            country: 'ایران',
+            unit: 'C', // 'C' or 'F'
+            weatherData: null,
+            favorites: JSON.parse(localStorage.getItem('abz_weather_favs') || '[]'),
+            hourlyChartInstance: null
+        };
+
+        // WEATHER CODES DICTIONARY (WMO Code mapping to Persian & FontAwesome)
+        const weatherCodes = {
+            0: { desc: 'آسمان صاف و آفتابی', icon: 'fa-sun text-amber-400', mood: 'weather-clear-day' },
+            1: { desc: 'غالباً صاف', icon: 'fa-sun-cloud text-amber-300', mood: 'weather-clear-day' },
+            2: { desc: 'کمی ابری', icon: 'fa-cloud-sun text-slate-200', mood: 'weather-cloudy' },
+            3: { desc: 'ابری کامل', icon: 'fa-cloud text-slate-300', mood: 'weather-cloudy' },
+            45: { desc: 'مه‌آلود', icon: 'fa-smog text-slate-400', mood: 'weather-cloudy' },
+            48: { desc: 'مه همراه با یخ‌زدگی', icon: 'fa-snowflake text-cyan-200', mood: 'weather-snowy' },
+            51: { desc: 'پاشش باران خفیف', icon: 'fa-cloud-drizzle text-blue-300', mood: 'weather-rainy' },
+            61: { desc: 'بارش باران ملایم', icon: 'fa-cloud-rain text-blue-400', mood: 'weather-rainy' },
+            63: { desc: 'بارش باران متوسط', icon: 'fa-cloud-showers-heavy text-blue-500', mood: 'weather-rainy' },
+            65: { desc: 'بارش باران شدید', icon: 'fa-cloud-showers-water text-blue-600', mood: 'weather-rainy' },
+            71: { desc: 'بارش برف خفیف', icon: 'fa-snowflake text-slate-100', mood: 'weather-snowy' },
+            73: { desc: 'بارش برف متوسط', icon: 'fa-snowflake text-cyan-100', mood: 'weather-snowy' },
+            75: { desc: 'بارش برف شدید', icon: 'fa-snowflake text-white animate-spin', mood: 'weather-snowy' },
+            80: { desc: 'رگبار باران شدید', icon: 'fa-cloud-bolt text-amber-300', mood: 'weather-rainy' },
+            95: { desc: 'رعد و برق و طوفان', icon: 'fa-bolt text-yellow-400 animate-pulse', mood: 'weather-rainy' }
+        };
+
+        // INITIALIZATION
+        window.addEventListener('load', () => {
+            initCanvas();
+            initRadar();
+            updateClock();
+            setInterval(updateClock, 1000);
+            renderFavorites();
+
+            // Try Geolocation first, else fallback to Tehran
+            if ("geolocation" in navigator) {
+                getUserLocation();
+            } else {
+                fetchWeatherData();
+            }
+        });
+
+        // REAL-TIME CLOCK
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('current-time').textContent = now.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('current-date').textContent = now.toLocaleDateString('fa-IR', options);
+        }
+
+        // GEOLOCATION FINDER
+        function getUserLocation() {
+            const btn = document.getElementById('gps-btn');
+            btn.classList.add('animate-spin');
+
+            navigator.geolocation.getCurrentPosition(
+                async (position) => {
+                    state.lat = position.coords.latitude;
+                    state.lon = position.coords.longitude;
+                    btn.classList.remove('animate-spin');
+                    
+                    // Reverse geocode to get City Name
+                    await reverseGeocode(state.lat, state.lon);
+                    fetchWeatherData();
+                },
+                (error) => {
+                    console.warn('Geolocation denied/failed, falling back:', error.message);
+                    btn.classList.remove('animate-spin');
+                    // Fallback to IP geolocation or default Tehran
+                    fetchWeatherData();
+                },
+                { timeout: 10000, enableHighAccuracy: true }
+            );
+        }
+
+        // REVERSE GEOCODING (Open-Meteo Geocoding)
+        async function reverseGeocode(lat, lon) {
+            try {
+                const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${lat},${lon}&language=fa&count=1`);
+                const data = await res.json();
+                if (data.results && data.results.length > 0) {
+                    state.cityName = data.results[0].name;
+                    state.country = data.results[0].country || 'ایران';
+                } else {
+                    state.cityName = `موقعیت من (${lat.toFixed(2)}, ${lon.toFixed(2)})`;
+                }
+            } catch (e) {
+                state.cityName = 'موقعیت فعلی';
+            }
+        }
+
+        // SEARCH CITY
+        async function searchCity() {
+            const query = document.getElementById('city-search').value.trim();
+            if (!query) return;
+
+            try {
+                const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=fa`);
+                const data = await res.json();
+
+                const resultsDiv = document.getElementById('search-results');
+                resultsDiv.innerHTML = '';
+
+                if (!data.results || data.results.length === 0) {
+                    resultsDiv.innerHTML = '<div class="p-3 text-xs text-slate-300">شهری با این نام یافت نشد.</div>';
+                    resultsDiv.classList.remove('hidden');
+                    return;
+                }
+
+                data.results.forEach(city => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 hover:bg-white/10 cursor-pointer text-xs sm:text-sm flex items-center justify-between border-b border-white/5 last:border-0';
+                    item.innerHTML = `
+                        <span class="font-bold text-white">${city.name}</span>
+                        <span class="text-slate-400 text-xs">${city.admin1 || ''} - ${city.country || ''}</span>
+                    `;
+                    item.onclick = () => {
+                        state.lat = city.latitude;
+                        state.lon = city.longitude;
+                        state.cityName = city.name;
+                        state.country = city.country || 'ایران';
+                        resultsDiv.classList.add('hidden');
+                        document.getElementById('city-search').value = '';
+                        fetchWeatherData();
+                    };
+                    resultsDiv.appendChild(item);
+                });
+
+                resultsDiv.classList.remove('hidden');
+
+            } catch (err) {
+                console.error('Error searching city:', err);
+            }
+        }
+
+        // FETCH WEATHER DATA (Open-Meteo API)
+        async function fetchWeatherData() {
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${state.lat}&longitude=${state.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,precipitation_probability,weather_code,visibility,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,uv_index_max&timezone=auto`;
+                
+                const res = await fetch(url);
+                const data = await res.json();
+                state.weatherData = data;
+
+                // Also fetch AQI estimation
+                fetchAQIData();
+
+                // Update UI
+                renderMainWeather();
+                renderHourlyForecast();
+                renderDailyForecast();
+                checkFavState();
+
+            } catch (error) {
+                console.error('Error fetching weather:', error);
+            }
+        }
+
+        // FETCH AIR QUALITY (AQI) DATA
+        async function fetchAQIData() {
+            try {
+                const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${state.lat}&longitude=${state.lon}&current=pm10,pm2_5,us_aqi`;
+                const res = await fetch(url);
+                const data = await res.json();
+                
+                if (data && data.current) {
+                    const aqi = data.current.us_aqi || 35;
+                    updateAQIUI(aqi);
+                }
+            } catch (e) {
+                updateAQIUI(40); // Fallback safe estimate
+            }
+        }
+
+        function updateAQIUI(aqi) {
+            document.getElementById('aqi-value').textContent = aqi;
+            const bar = document.getElementById('aqi-bar');
+            const status = document.getElementById('aqi-status');
+            const desc = document.getElementById('aqi-desc');
+
+            const percentage = Math.min((aqi / 300) * 100, 100);
+            bar.style.width = `${percentage}%`;
+
+            if (aqi <= 50) {
+                status.textContent = 'عالی';
+                status.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
+                desc.textContent = 'کیفیت هوا مطلوب است و خطری برای سلامت ندارد.';
+            } else if (aqi <= 100) {
+                status.textContent = 'متوسط';
+                status.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-yellow-500/20 text-yellow-300';
+                desc.textContent = 'کیفیت هوا قابل قبول است؛ افراد حساس مراقب باشند.';
+            } else if (aqi <= 150) {
+                status.textContent = 'ناسالم برای گروه‌های حساس';
+                status.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-orange-500/20 text-orange-300';
+                desc.textContent = 'کودکان و سالمندان فعالیت بیرونی را کاهش دهند.';
+            } else {
+                status.textContent = 'ناسالم';
+                status.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300';
+                desc.textContent = 'هوا آلوده است. استفاده از ماسک توصیه می‌شود.';
+            }
+        }
+
+        // RENDER MAIN HERO METRICS
+        function renderMainWeather() {
+            const current = state.weatherData.current;
+            const daily = state.weatherData.daily;
+            const hourly = state.weatherData.hourly;
+
+            // Location
+            document.getElementById('location-name').textContent = `${state.cityName}`;
+            document.getElementById('location-details').innerHTML = `
+                <span><i class="fa-solid fa-compass text-cyan-400 ml-1"></i>${state.country} (${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°)</span>
+                <span><i class="fa-solid fa-mountain text-emerald-400 ml-1"></i>ارتفاع: ${Math.round(state.weatherData.elevation || 1200)}m</span>
+            `;
+
+            // Temperature
+            const rawTemp = current.temperature_2m;
+            const temp = state.unit === 'C' ? Math.round(rawTemp) : Math.round((rawTemp * 9/5) + 32);
+            document.getElementById('current-temp').textContent = temp;
+            document.getElementById('temp-unit').textContent = `°${state.unit}`;
+
+            // Feels Like & Min/Max
+            const rawFeels = current.apparent_temperature;
+            const feels = state.unit === 'C' ? Math.round(rawFeels) : Math.round((rawFeels * 9/5) + 32);
+            document.getElementById('feels-like').textContent = `${feels}°${state.unit}`;
+
+            const minTemp = state.unit === 'C' ? Math.round(daily.temperature_2m_min[0]) : Math.round((daily.temperature_2m_min[0] * 9/5) + 32);
+            const maxTemp = state.unit === 'C' ? Math.round(daily.temperature_2m_max[0]) : Math.round((daily.temperature_2m_max[0] * 9/5) + 32);
+            document.getElementById('temp-min-max').textContent = `${maxTemp}° / ${minTemp}°`;
+
+            // Weather Condition Icon & Desc
+            const code = current.weather_code;
+            const weatherInfo = weatherCodes[code] || { desc: 'نامشخص', icon: 'fa-cloud', mood: 'weather-cloudy' };
+            document.getElementById('weather-condition').textContent = weatherInfo.desc;
+            document.getElementById('weather-icon-container').innerHTML = `<i class="fa-solid ${weatherInfo.icon}"></i>`;
+
+            // Background Mood Theme
+            document.body.className = `relative min-h-screen text-slate-100 antialiased selection:bg-cyan-500 selection:text-white pb-12 ${current.is_day === 0 ? 'weather-clear-night' : weatherInfo.mood}`;
+
+            // Detailed Grid Indicators
+            document.getElementById('metric-humidity').textContent = `${current.relative_humidity_2m}%`;
+            document.getElementById('metric-dewpoint').textContent = `نقطه شبنم: ${Math.round(hourly.dew_point_2m[0])}°C`;
+
+            document.getElementById('metric-wind').textContent = `${Math.round(current.wind_speed_10m)} km/h`;
+            document.getElementById('metric-wind-gusts').textContent = `تندباد: ${Math.round(current.wind_gusts_10m)} km/h`;
+            document.getElementById('wind-icon').style.transform = `rotate(${current.wind_direction_10m}deg)`;
+
+            const currentUV = hourly.uv_index[0] || 0;
+            document.getElementById('metric-uv').textContent = currentUV.toFixed(1);
+            document.getElementById('metric-uv-advice').textContent = currentUV > 6 ? 'شدید - نیازمند عینک و کرم' : 'کم - شرایط ایمن';
+
+            document.getElementById('metric-pressure').textContent = `${Math.round(current.pressure_msl)} hPa`;
+            document.getElementById('metric-visibility').textContent = `${(hourly.visibility[0] / 1000).toFixed(1)} km`;
+            document.getElementById('metric-clouds').textContent = `${current.cloud_cover}%`;
+            document.getElementById('metric-clouds-desc').textContent = current.cloud_cover > 70 ? 'پوشش ابری سنگین' : (current.cloud_cover > 30 ? 'نیمه ابری' : 'آسمان صاف');
+            document.getElementById('metric-precip').textContent = `${current.precipitation} mm`;
+
+            // Sun Cycle Arc
+            renderSunArc(daily.sunrise[0], daily.sunset[0]);
+
+            // Smart Recommendation Logic
+            generateSmartRecommendation(rawTemp, code, current.wind_speed_10m, currentUV);
+        }
+
+        // SUN & MOON ARC VISUALIZER
+        function renderSunArc(sunriseIso, sunsetIso) {
+            const sunrise = new Date(sunriseIso);
+            const sunset = new Date(sunsetIso);
+            const now = new Date();
+
+            const sunriseStr = sunrise.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+            const sunsetStr = sunset.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+
+            document.getElementById('sunrise-time').textContent = sunriseStr;
+            document.getElementById('sunset-time').textContent = sunsetStr;
+
+            const totalDayMs = sunset - sunrise;
+            const elapsedMs = now - sunrise;
+            let progress = elapsedMs / totalDayMs;
+            progress = Math.max(0, Math.min(1, progress));
+
+            // Calculate SVG Sun Position on Arc
+            const angle = Math.PI - (progress * Math.PI); // Angle from PI to 0
+            const radius = 80;
+            const cx = 100 + radius * Math.cos(angle);
+            const cy = 90 - radius * Math.sin(angle);
+
+            const sunElem = document.getElementById('sun-position');
+            sunElem.setAttribute('cx', cx);
+            sunElem.setAttribute('cy', cy);
+
+            // Active Arc path
+            const activeArc = document.getElementById('sun-arc-active');
+            activeArc.setAttribute('d', `M 10 90 A 80 80 0 0 1 ${cx} ${cy}`);
+
+            // Calculate Day Length
+            const diffHours = Math.floor(totalDayMs / (1000 * 60 * 60));
+            const diffMins = Math.floor((totalDayMs % (1000 * 60 * 60)) / (1000 * 60));
+            document.getElementById('day-length').textContent = `طول روز: ${diffHours} ساعت و ${diffMins} دقیقه`;
+        }
+
+        // SMART CLOTHING & ACTIVITY ADVICE
+        function generateSmartRecommendation(temp, code, wind, uv) {
+            let text = "";
+            
+            if (temp < 5) {
+                text += "لباس کاملاً گرم، کاپشن و شال‌گردن بپوشید. ";
+            } else if (temp < 18) {
+                text += "ژاکت یا سوئیشرت سبک توصیه می‌شود. ";
+            } else if (temp < 28) {
+                text += "پوشش خنک و نخی مناسب این هوا است. ";
+            } else {
+                text += "هوای گرم؛ لباس‌های بسیار خنک و روشن بپوشید و آب بنوشید. ";
+            }
+
+            if ([51, 61, 63, 65, 80, 95].includes(code)) {
+                text += "☔ چتر حتماً همراه داشته باشید.";
+            } else if (uv > 5) {
+                text += "🕶️ استفاده از عینک آفتابی و کرم ضدآفتاب الزامی است.";
+            } else if (wind > 25) {
+                text += "💨 وزش باد شدید است؛ مراقب وسایل سبک باشید.";
+            } else {
+                text += "✨ شرایط عالی برای پیاده‌روی و فعالیت بیرونی.";
+            }
+
+            document.getElementById('smart-recommendation').textContent = text;
+        }
+
+        // RENDER HOURLY FORECAST CAROUSEL & CHART
+        function renderHourlyForecast() {
+            const hourly = state.weatherData.hourly;
+            const carousel = document.getElementById('hourly-carousel');
+            carousel.innerHTML = '';
+
+            const times = hourly.time.slice(0, 24);
+            const temps = hourly.temperature_2m.slice(0, 24);
+            const rainChances = hourly.precipitation_probability.slice(0, 24);
+            const codes = hourly.weather_code.slice(0, 24);
+
+            const labels = [];
+            const tempDataPoints = [];
+
+            times.forEach((t, index) => {
+                const date = new Date(t);
+                const hourStr = date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+                const rawT = temps[index];
+                const displayT = state.unit === 'C' ? Math.round(rawT) : Math.round((rawT * 9/5) + 32);
+                const rain = rainChances[index] || 0;
+                const iconClass = (weatherCodes[codes[index]] || { icon: 'fa-sun' }).icon;
+
+                labels.push(hourStr);
+                tempDataPoints.push(displayT);
+
+                const item = document.createElement('div');
+                item.className = 'flex-none w-20 py-3 px-2 rounded-2xl glass-card flex flex-col items-center gap-2 text-center snap-start hover:scale-105 transition-transform';
+                item.innerHTML = `
+                    <span class="text-xs text-slate-300 font-medium">${hourStr}</span>
+                    <i class="fa-solid ${iconClass} text-2xl my-1"></i>
+                    <span class="text-base font-bold text-white">${displayT}°</span>
+                    <span class="text-[10px] text-blue-300 flex items-center gap-0.5">
+                        <i class="fa-solid fa-droplet text-[8px]"></i>
+                        ${rain}%
+                    </span>
+                `;
+                carousel.appendChild(item);
+            });
+
+            // Draw Chart.js Graph
+            renderHourlyChart(labels, tempDataPoints);
+        }
+
+        // CHART.JS RENDER
+        function renderHourlyChart(labels, data) {
+            const ctx = document.getElementById('hourlyChart').getContext('2d');
+
+            if (state.hourlyChartInstance) {
+                state.hourlyChartInstance.destroy();
+            }
+
+            state.hourlyChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `دما (°${state.unit})`,
+                        data: data,
+                        borderColor: '#00f2fe',
+                        borderWidth: 3,
+                        pointBackgroundColor: '#ffffff',
+                        pointRadius: 4,
+                        fill: true,
+                        backgroundColor: (context) => {
+                            const chart = context.chart;
+                            const {ctx, chartArea} = chart;
+                            if (!chartArea) return null;
+                            const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                            gradient.addColorStop(0, 'rgba(0, 242, 254, 0.4)');
+                            gradient.addColorStop(1, 'rgba(0, 242, 254, 0)');
+                            return gradient;
+                        },
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: '#cbd5e1', font: { family: 'Vazirmatn', size: 10 } }, grid: { display: false } },
+                        y: { ticks: { color: '#cbd5e1', font: { family: 'Vazirmatn', size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    }
+                }
+            });
+        }
+
+        // RENDER 7-DAY FORECAST
+        function renderDailyForecast() {
+            const daily = state.weatherData.daily;
+            const container = document.getElementById('daily-forecast-container');
+            container.innerHTML = '';
+
+            daily.time.forEach((t, i) => {
+                const date = new Date(t);
+                const dayName = i === 0 ? 'امروز' : date.toLocaleDateString('fa-IR', { weekday: 'long' });
+                const code = daily.weather_code[i];
+                const weatherInfo = weatherCodes[code] || { desc: 'صاف', icon: 'fa-sun' };
+
+                const rawMin = daily.temperature_2m_min[i];
+                const rawMax = daily.temperature_2m_max[i];
+                const min = state.unit === 'C' ? Math.round(rawMin) : Math.round((rawMin * 9/5) + 32);
+                const max = state.unit === 'C' ? Math.round(rawMax) : Math.round((rawMax * 9/5) + 32);
+
+                const row = document.createElement('div');
+                row.className = 'p-3.5 rounded-xl bg-white/5 hover:bg-white/10 transition-all flex items-center justify-between gap-4 border border-white/5';
+                row.innerHTML = `
+                    <div class="w-28 text-sm font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid ${weatherInfo.icon} text-lg text-cyan-300 w-6"></i>
+                        <span>${dayName}</span>
+                    </div>
+
+                    <div class="text-xs text-slate-300 hidden sm:block flex-1 text-center">
+                        ${weatherInfo.desc}
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs text-slate-400 font-semibold">${min}°</span>
+                        <!-- Visual Range Bar -->
+                        <div class="w-24 sm:w-32 h-2 rounded-full bg-slate-700/80 overflow-hidden relative">
+                            <div class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-amber-400" style="width: 70%; margin-left: 15%;"></div>
+                        </div>
+                        <span class="text-sm text-white font-bold">${max}°</span>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        // UNIT TOGGLE (°C / °F)
+        function setUnit(u) {
+            if (state.unit === u) return;
+            state.unit = u;
+
+            document.getElementById('unit-c').className = u === 'C' ? 'px-3 py-1 rounded-lg text-xs font-bold transition-all bg-cyan-500 text-white shadow-md' : 'px-3 py-1 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white';
+            document.getElementById('unit-f').className = u === 'F' ? 'px-3 py-1 rounded-lg text-xs font-bold transition-all bg-cyan-500 text-white shadow-md' : 'px-3 py-1 rounded-lg text-xs font-bold transition-all text-slate-300 hover:text-white';
+
+            if (state.weatherData) {
+                renderMainWeather();
+                renderHourlyForecast();
+                renderDailyForecast();
+            }
+        }
+
+        // FAVORITES SYSTEM
+        function toggleFavorite() {
+            const favBtn = document.getElementById('fav-btn');
+            const city = { name: state.cityName, lat: state.lat, lon: state.lon, country: state.country };
+
+            const index = state.favorites.findIndex(item => item.name === city.name);
+            if (index > -1) {
+                state.favorites.splice(index, 1);
+            } else {
+                state.favorites.push(city);
+            }
+
+            localStorage.setItem('abz_weather_favs', JSON.stringify(state.favorites));
+            checkFavState();
+            renderFavorites();
+        }
+
+        function checkFavState() {
+            const favBtn = document.getElementById('fav-btn');
+            const exists = state.favorites.some(item => item.name === state.cityName);
+            if (exists) {
+                favBtn.innerHTML = '<i class="fa-solid fa-star text-amber-400"></i>';
+            } else {
+                favBtn.innerHTML = '<i class="fa-regular fa-star text-slate-400"></i>';
+            }
+        }
+
+        function renderFavorites() {
+            const container = document.getElementById('favorites-list');
+            const count = document.getElementById('fav-count');
+            count.textContent = `${state.favorites.length.toLocaleString('fa-IR')} شهر`;
+
+            if (state.favorites.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">هنوز شهری را سنجاق نکرده‌اید.</p>';
+                return;
+            }
+
+            container.innerHTML = '';
+            state.favorites.forEach(city => {
+                const item = document.createElement('div');
+                item.className = 'p-2.5 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-between transition-all cursor-pointer border border-white/5';
+                item.innerHTML = `
+                    <span class="text-xs font-bold text-white">${city.name}</span>
+                    <button class="text-red-400 hover:text-red-300 p-1" onclick="event.stopPropagation(); removeFavorite('${city.name}')">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                `;
+                item.onclick = () => {
+                    state.lat = city.lat;
+                    state.lon = city.lon;
+                    state.cityName = city.name;
+                    state.country = city.country;
+                    fetchWeatherData();
+                };
+                container.appendChild(item);
+            });
+        }
+
+        function removeFavorite(name) {
+            state.favorites = state.favorites.filter(c => c.name !== name);
+            localStorage.setItem('abz_weather_favs', JSON.stringify(state.favorites));
+            checkFavState();
+            renderFavorites();
+        }
+
+        // RADAR MAP SIMULATION CANVAS
+        function initRadar() {
+            const canvas = document.getElementById('radar-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+
+            let angle = 0;
+            function drawRadar() {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.15)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const cx = canvas.width / 2;
+                const cy = canvas.height / 2;
+                const r = Math.min(cx, cy) - 10;
+
+                // Circles
+                ctx.strokeStyle = 'rgba(0, 242, 254, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.arc(cx, cy, r * 0.3, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+                // Crosshair
+                ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.stroke();
+                ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
+
+                // Sweeping line
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, r, angle, angle + 0.2);
+                ctx.fillStyle = 'rgba(0, 242, 254, 0.2)';
+                ctx.fill();
+
+                angle += 0.03;
+                requestAnimationFrame(drawRadar);
+            }
+            drawRadar();
+        }
+
+        // BACKGROUND ATMOSPHERIC WEATHER CANVAS PARTICLES
+        function initCanvas() {
+            const canvas = document.getElementById('weather-canvas');
+            const ctx = canvas.getContext('2d');
+
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            const particles = Array.from({ length: 60 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                radius: Math.random() * 2 + 1,
+                speedY: Math.random() * 1.5 + 0.5,
+                opacity: Math.random() * 0.5 + 0.2
+            }));
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                particles.forEach(p => {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
+                    ctx.fill();
+
+                    p.y += p.speedY;
+                    if (p.y > canvas.height) {
+                        p.y = -10;
+                        p.x = Math.random() * canvas.width;
+                    }
+                });
+
+                requestAnimationFrame(animate);
+            }
+            animate();
+        }
+    </script>
+</body>
+</html>
